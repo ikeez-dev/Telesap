@@ -1109,6 +1109,19 @@
             0%, 100% { opacity: 1; }
             50% { opacity: 0.5; }
         }
+
+        /* Error Message */
+        .error-message {
+            color: #dc3545;
+            font-size: 14px;
+            margin-top: 10px;
+            text-align: center;
+            display: none;
+        }
+
+        .error-message.show {
+            display: block;
+        }
     </style>
 </head>
 <body>
@@ -1130,6 +1143,8 @@
                 <label>Password</label>
                 <input type="password" id="loginPassword" placeholder="Enter your password">
             </div>
+            
+            <div class="error-message" id="loginError"></div>
             
             <button class="btn-primary" id="loginBtn" onclick="handleLogin()">
                 <span id="loginText">Log In</span>
@@ -1168,6 +1183,8 @@
                 <label>Password</label>
                 <input type="password" id="regPassword" placeholder="Create password (min 6 chars)">
             </div>
+            
+            <div class="error-message" id="regError"></div>
             
             <button class="btn-primary" id="regBtn" onclick="handleRegister()">
                 <span id="regText">Create Account</span>
@@ -1335,7 +1352,7 @@
             </div>
             <div class="input-group">
                 <label>What's on your mind?</label>
-                <input type="text" id="statusText" placeholder="Type your status..." maxlength="200">
+                <input type="text" id="statusTextInput" placeholder="Type your status..." maxlength="200">
             </div>
             <button class="btn-primary" onclick="postStatus()">Post Status</button>
         </div>
@@ -1347,22 +1364,20 @@
     <script>
         // ==========================================
         // TELESAP - Real-Time Chat Application
-        // Using Firebase for real-time messaging
         // ==========================================
 
-        // Firebase Configuration - REPLACE WITH YOUR OWN CONFIG
-        // Get your free config from: https://firebase.google.com/docs/web/setup
+        // Firebase Configuration
         const firebaseConfig = {
-            apiKey: "AIzaSyD3vLWzb8GgUudoK7r4CNFgoFVz4lf5gMQ",
-            authDomain: "telesap-d243b.firebaseapp.com",
-            databaseURL:"https://telesap-d243b-default-rtdb.firebaseio.com/",
-            projectId: "telesap-d243b",
-            storageBucket: "telesap-d243b.firebasestorage.app",
+    apiKey: "AIzaSyD3vLWzb8GgUudoK7r4CNFgoFVz4lf5gMQ",
+    authDomain: "telesap-d243b.firebaseapp.com",
+    databaseURL: "https://telesap-d243b-default-rtdb.firebaseio.com",
+    projectId: "telesap-d243b",
+    storageBucket: "telesap-d243b.firebasestorage.app",
     messagingSenderId: "995112210477",
     appId: "1:995112210477:web:e1edd1435b97e1b57a28a4"
-        };
+};
 
-        // Initialize Firebase (if config is valid)
+        // Initialize Firebase
         let app, auth, database, storage;
         let currentUser = null;
         let currentChat = null;
@@ -1372,7 +1387,7 @@
         let contactsListeners = [];
 
         // Check if Firebase is properly configured
-        const isFirebaseConfigured = !firebaseConfig.apiKey.includes('Dummy');
+        const isFirebaseConfigured = firebaseConfig.apiKey && !firebaseConfig.apiKey.includes('YOUR');
 
         if (isFirebaseConfigured) {
             try {
@@ -1380,13 +1395,13 @@
                 auth = firebase.auth();
                 database = firebase.database();
                 storage = firebase.storage();
-                console.log('Firebase initialized successfully');
+                console.log('✅ Firebase initialized successfully');
             } catch (error) {
-                console.error('Firebase initialization failed:', error);
-                showToast('Firebase configuration error. Please check your config.');
+                console.error('❌ Firebase initialization failed:', error);
+                showToast('Firebase configuration error. Check console.');
             }
         } else {
-            console.warn('Firebase not configured. Running in demo mode with localStorage.');
+            console.warn('⚠️ Firebase not fully configured. Running in demo mode.');
         }
 
         // ==========================================
@@ -1404,7 +1419,15 @@
             setTimeout(() => toast.classList.remove('show'), 3000);
         }
 
+        function showError(elementId, message) {
+            const el = document.getElementById(elementId);
+            el.textContent = message;
+            el.classList.add('show');
+            setTimeout(() => el.classList.remove('show'), 5000);
+        }
+
         function getInitials(name) {
+            if (!name) return '?';
             return name.split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2);
         }
 
@@ -1421,6 +1444,7 @@
         }
 
         function escapeHtml(text) {
+            if (!text) return '';
             const div = document.createElement('div');
             div.textContent = text;
             return div.innerHTML;
@@ -1433,12 +1457,14 @@
         function showLogin() {
             document.getElementById('loginScreen').classList.remove('hidden');
             document.getElementById('registerScreen').classList.add('hidden');
+            document.getElementById('loginError').classList.remove('show');
         }
 
         function showRegister() {
             document.getElementById('loginScreen').classList.add('hidden');
             document.getElementById('registerScreen').classList.remove('hidden');
             document.getElementById('regCode').value = generateCode();
+            document.getElementById('regError').classList.remove('show');
         }
 
         async function handleLogin() {
@@ -1448,7 +1474,7 @@
             const btnText = document.getElementById('loginText');
 
             if (!email || !password) {
-                showToast('Please fill in all fields');
+                showError('loginError', 'Please fill in all fields');
                 return;
             }
 
@@ -1457,11 +1483,18 @@
 
             try {
                 if (isFirebaseConfigured && auth) {
+                    console.log('Attempting Firebase login...');
                     const userCredential = await auth.signInWithEmailAndPassword(email, password);
+                    console.log('Login successful:', userCredential.user.uid);
+                    
                     const userData = await loadUserData(userCredential.user.uid);
+                    if (!userData) {
+                        throw new Error('User data not found in database');
+                    }
                     currentUser = userData;
                 } else {
                     // Demo mode with localStorage
+                    console.log('Demo mode login...');
                     const users = JSON.parse(localStorage.getItem('telesap_users') || '{}');
                     const user = Object.values(users).find(u => u.email === email && u.password === password);
                     if (!user) throw new Error('Invalid credentials');
@@ -1470,9 +1503,18 @@
                 
                 localStorage.setItem('telesap_currentUser', JSON.stringify(currentUser));
                 showMainApp();
-                showToast('Welcome back, ' + currentUser.name + '!');
+                showToast(`Welcome back, ${currentUser.name}!`);
             } catch (error) {
-                showToast(error.message || 'Login failed');
+                console.error('Login error:', error);
+                let errorMessage = 'Login failed';
+                
+                if (error.code === 'auth/user-not-found') errorMessage = 'User not found';
+                else if (error.code === 'auth/wrong-password') errorMessage = 'Wrong password';
+                else if (error.code === 'auth/invalid-email') errorMessage = 'Invalid email';
+                else if (error.code === 'auth/too-many-requests') errorMessage = 'Too many attempts. Try later.';
+                else if (error.message) errorMessage = error.message;
+                
+                showError('loginError', errorMessage);
                 btn.disabled = false;
                 btnText.textContent = 'Log In';
             }
@@ -1486,13 +1528,19 @@
             const btn = document.getElementById('regBtn');
             const btnText = document.getElementById('regText');
 
+            // Validation
             if (!name || !email || !code || !password) {
-                showToast('Please fill in all fields');
+                showError('regError', 'Please fill in all fields');
                 return;
             }
 
             if (password.length < 6) {
-                showToast('Password must be at least 6 characters');
+                showError('regError', 'Password must be at least 6 characters');
+                return;
+            }
+
+            if (!email.includes('@')) {
+                showError('regError', 'Please enter a valid email');
                 return;
             }
 
@@ -1504,34 +1552,88 @@
                     name,
                     email,
                     code,
-                    password, // In production, hash this!
-                    avatar: null,
                     createdAt: new Date().toISOString(),
                     contacts: [],
                     status: null,
                     lastSeen: new Date().toISOString()
                 };
 
-                if (isFirebaseConfigured && auth) {
-                    const userCredential = await auth.createUserWithEmailAndPassword(email, password);
+                if (isFirebaseConfigured && auth && database) {
+                    console.log('Step 1: Creating Firebase Auth user...');
+                    
+                    // Step 1: Create authentication user
+                    let userCredential;
+                    try {
+                        userCredential = await auth.createUserWithEmailAndPassword(email, password);
+                        console.log('✅ Auth user created:', userCredential.user.uid);
+                    } catch (authError) {
+                        console.error('❌ Auth creation failed:', authError);
+                        throw authError;
+                    }
+                    
                     userData.uid = userCredential.user.uid;
-                    await database.ref('users/' + userData.uid).set(userData);
-                    await database.ref('codes/' + code).set(userData.uid);
+                    
+                    // Step 2: Save user data to database
+                    console.log('Step 2: Saving to database...');
+                    try {
+                        await database.ref('users/' + userData.uid).set(userData);
+                        console.log('✅ User data saved');
+                        
+                        await database.ref('codes/' + code).set(userData.uid);
+                        console.log('✅ Code mapping saved');
+                    } catch (dbError) {
+                        console.error('❌ Database save failed:', dbError);
+                        
+                        // Clean up: Delete auth user if database fails
+                        try {
+                            await userCredential.user.delete();
+                            console.log('🧹 Cleaned up auth user');
+                        } catch (cleanupError) {
+                            console.error('Cleanup failed:', cleanupError);
+                        }
+                        
+                        if (dbError.code === 'PERMISSION_DENIED' || dbError.message.includes('permission')) {
+                            throw new Error('Database permission denied. Please update Firebase rules.');
+                        }
+                        throw dbError;
+                    }
                 } else {
-                    // Demo mode
+                    // Demo mode with localStorage
+                    console.log('Demo mode registration...');
                     const users = JSON.parse(localStorage.getItem('telesap_users') || '{}');
                     if (users[code]) throw new Error('Code already exists');
+                    
+                    // Check if email already exists
+                    const existingUser = Object.values(users).find(u => u.email === email);
+                    if (existingUser) throw new Error('Email already registered');
+                    
                     userData.uid = 'local_' + Date.now();
+                    userData.password = password; // Store for demo mode login
                     users[code] = userData;
                     localStorage.setItem('telesap_users', JSON.stringify(users));
+                    console.log('✅ Demo user saved');
                 }
 
+                // Success
                 currentUser = userData;
                 localStorage.setItem('telesap_currentUser', JSON.stringify(currentUser));
                 showMainApp();
-                showToast('Account created! Your code: ' + code);
+                showToast(`Welcome, ${name}! Your code: ${code}`);
+                
             } catch (error) {
-                showToast(error.message || 'Registration failed');
+                console.error('Registration error:', error);
+                
+                let errorMessage = 'Registration failed';
+                
+                // Firebase Auth errors
+                if (error.code === 'auth/email-already-in-use') errorMessage = 'Email already registered';
+                else if (error.code === 'auth/invalid-email') errorMessage = 'Invalid email address';
+                else if (error.code === 'auth/weak-password') errorMessage = 'Password is too weak';
+                else if (error.code === 'auth/network-request-failed') errorMessage = 'Network error. Check connection.';
+                else if (error.message && error.message.includes('permission')) errorMessage = 'Database permission denied';
+                else if (error.message) errorMessage = error.message;
+                
+                showError('regError', errorMessage);
                 btn.disabled = false;
                 btnText.textContent = 'Create Account';
             }
@@ -1539,8 +1641,13 @@
 
         async function loadUserData(uid) {
             if (isFirebaseConfigured && database) {
-                const snapshot = await database.ref('users/' + uid).once('value');
-                return snapshot.val();
+                try {
+                    const snapshot = await database.ref('users/' + uid).once('value');
+                    return snapshot.val();
+                } catch (error) {
+                    console.error('Error loading user data:', error);
+                    return null;
+                }
             }
             return JSON.parse(localStorage.getItem('telesap_currentUser'));
         }
@@ -1667,7 +1774,7 @@
                     </div>
                     <div class="chat-info">
                         <div class="chat-name-row">
-                            <div class="chat-name">${contact.name}</div>
+                            <div class="chat-name">${escapeHtml(contact.name)}</div>
                             <div class="chat-time" id="time-${contactCode}">--</div>
                         </div>
                         <div class="chat-preview-row">
@@ -1782,7 +1889,7 @@
                     text.textContent = 'Online';
                 } else {
                     indicator.style.display = 'none';
-                    text.textContent = 'Last seen ' + formatTime(status?.lastChanged);
+                    text.textContent = status ? `Last seen ${formatTime(status.lastChanged)}` : 'Offline';
                 }
             });
         }
@@ -1819,7 +1926,7 @@
                     <div class="empty-state">
                         <div class="empty-icon">👋</div>
                         <div>No messages yet</div>
-                        <div>Say hello to ${currentChat.name}!</div>
+                        <div>Say hello to ${escapeHtml(currentChat.name)}!</div>
                     </div>
                 `;
                 return;
@@ -1870,16 +1977,20 @@
             const chatKey = getChatKey(currentUser.uid || currentUser.code, contact.uid || contact.code);
             const updates = {};
             
-            const snapshot = await database.ref('messages/' + chatKey).once('value');
-            snapshot.forEach(child => {
-                const msg = child.val();
-                if (msg.to === (currentUser.uid || currentUser.code) && !msg.read) {
-                    updates[child.key + '/read'] = true;
+            try {
+                const snapshot = await database.ref('messages/' + chatKey).once('value');
+                snapshot.forEach(child => {
+                    const msg = child.val();
+                    if (msg.to === (currentUser.uid || currentUser.code) && !msg.read) {
+                        updates[child.key + '/read'] = true;
+                    }
+                });
+                
+                if (Object.keys(updates).length > 0) {
+                    await database.ref('messages/' + chatKey).update(updates);
                 }
-            });
-            
-            if (Object.keys(updates).length > 0) {
-                await database.ref('messages/' + chatKey).update(updates);
+            } catch (error) {
+                console.error('Error marking messages as read:', error);
             }
         }
 
@@ -1952,8 +2063,8 @@
                 clearTyping();
                 
             } catch (error) {
+                console.error('Error sending message:', error);
                 showToast('Failed to send message');
-                console.error(error);
             }
         }
 
@@ -2040,17 +2151,19 @@
                 return;
             }
 
-            if (currentUser.contacts.includes(code)) {
+            if (currentUser.contacts && currentUser.contacts.includes(code)) {
                 showToast('This user is already in your contacts');
                 return;
             }
 
             try {
                 let contactExists = false;
+                let contactUid = null;
                 
                 if (isFirebaseConfigured && database) {
                     const snapshot = await database.ref('codes/' + code).once('value');
-                    contactExists = snapshot.exists();
+                    contactUid = snapshot.val();
+                    contactExists = !!contactUid;
                 } else {
                     const users = JSON.parse(localStorage.getItem('telesap_users') || '{}');
                     contactExists = !!users[code];
@@ -2062,6 +2175,7 @@
                 }
 
                 // Add to contacts
+                if (!currentUser.contacts) currentUser.contacts = [];
                 currentUser.contacts.push(code);
                 
                 if (isFirebaseConfigured && database) {
@@ -2078,8 +2192,8 @@
                 showToast('Contact added successfully!');
                 
             } catch (error) {
+                console.error('Error adding contact:', error);
                 showToast('Error adding contact');
-                console.error(error);
             }
         }
 
@@ -2127,6 +2241,7 @@
                     if (isFirebaseConfigured && database) {
                         const codeSnapshot = await database.ref('codes/' + contactCode).once('value');
                         const uid = codeSnapshot.val();
+                        if (!uid) continue;
                         const userSnapshot = await database.ref('users/' + uid).once('value');
                         contact = userSnapshot.val();
                     } else {
@@ -2142,7 +2257,7 @@
                                 <span>${getInitials(contact.name)}</span>
                             </div>
                             <div class="status-content">
-                                <div class="status-name">${contact.name}</div>
+                                <div class="status-name">${escapeHtml(contact.name)}</div>
                                 <div class="status-time">${formatTime(contact.status.timestamp)}</div>
                                 <div class="status-text-preview">${escapeHtml(contact.status.text)}</div>
                             </div>
@@ -2160,156 +2275,158 @@
                         <div class="empty-icon">📷</div>
                         <div>No status updates</div>
                         <div>Your contacts haven't posted anything yet</div>
+                   
                     </div>
-                `;
-            }
-        }
-
-        function showStatusSection() {
-            document.getElementById('statusSection').classList.add('active');
-            document.getElementById('sidebar').classList.remove('open');
-            loadStatuses();
-        }
-
-        function showStatusModal() {
-            document.getElementById('statusModal').classList.add('active');
-            document.getElementById('statusText').value = '';
-            document.getElementById('statusText').focus();
-        }
-
-        function closeStatusModal() {
-            document.getElementById('statusModal').classList.remove('active');
-        }
-
-        async function postStatus() {
-            const text = document.getElementById('statusText').value.trim();
-            
-            if (!text) {
-                showToast('Please enter some text');
-                return;
-            }
-
-            const statusData = {
-                text: text,
-                timestamp: Date.now()
-            };
-
-            try {
-                if (isFirebaseConfigured && database) {
+                    `;
+                    }
+                    }
+                    
+                    function showStatusSection() {
+                    document.getElementById('statusSection').classList.add('active');
+                    document.getElementById('sidebar').classList.remove('open');
+                    loadStatuses();
+                    }
+                    
+                    function showStatusModal() {
+                    document.getElementById('statusModal').classList.add('active');
+                    document.getElementById('statusTextInput').value = '';
+                    document.getElementById('statusTextInput').focus();
+                    }
+                    
+                    function closeStatusModal() {
+                    document.getElementById('statusModal').classList.remove('active');
+                    }
+                    
+                    async function postStatus() {
+                    const text = document.getElementById('statusTextInput').value.trim();
+                    
+                    if (!text) {
+                    showToast('Please enter some text');
+                    return;
+                    }
+                    
+                    const statusData = {
+                    text: text,
+                    timestamp: Date.now()
+                    };
+                    
+                    try {
+                    if (isFirebaseConfigured && database) {
                     await database.ref('users/' + currentUser.uid + '/status').set(statusData);
-                } else {
+                    } else {
                     currentUser.status = statusData;
                     const users = JSON.parse(localStorage.getItem('telesap_users') || '{}');
                     users[currentUser.code] = currentUser;
                     localStorage.setItem('telesap_users', JSON.stringify(users));
                     localStorage.setItem('telesap_currentUser', JSON.stringify(currentUser));
-                }
-
-                closeStatusModal();
-                document.getElementById('myStatusTime').textContent = 'Just now';
-                showToast('Status updated!');
-                
-            } catch (error) {
-                showToast('Failed to update status');
-                console.error(error);
-            }
-        }
-
-        // ==========================================
-        // PROFILE
-        // ==========================================
-
-        function toggleProfile() {
-            document.getElementById('profileModal').classList.add('active');
-        }
-
-        function closeProfile() {
-            document.getElementById('profileModal').classList.remove('active');
-        }
-
-        function copyCode() {
-            const code = document.getElementById('profileCode').textContent;
-            navigator.clipboard.writeText(code).then(() => {
-                showToast('Code copied to clipboard!');
-            }).catch(() => {
-                // Fallback
-                const input = document.createElement('input');
-                input.value = code;
-                document.body.appendChild(input);
-                input.select();
-                document.execCommand('copy');
-                document.body.removeChild(input);
-                showToast('Code copied!');
-            });
-        }
-
-        function switchTab(tab) {
-            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-            event.target.classList.add('active');
-            
-            if (tab === 'chats') {
-                document.getElementById('chatList').style.display = 'block';
-                document.getElementById('statusSection').classList.remove('active');
-            } else {
-                showStatusSection();
-            }
-        }
-
-        function toggleSidebar() {
-            document.getElementById('sidebar').classList.toggle('open');
-        }
-
-        function setupContactsListener() {
-            if (!isFirebaseConfigured || !database || !currentUser) return;
-            
-            // Listen for changes to contacts
-            const contactsRef = database.ref('users/' + currentUser.uid + '/contacts');
-            contactsRef.on('value', (snapshot) => {
-                const contacts = snapshot.val();
-                if (contacts) {
+                    }
+                    
+                    closeStatusModal();
+                    document.getElementById('myStatusTime').textContent = 'Just now';
+                    showToast('Status updated!');
+                    
+                    } catch (error) {
+                    console.error('Error posting status:', error);
+                    showToast('Failed to update status');
+                    }
+                    }
+                    
+                    // ==========================================
+                    // PROFILE
+                    // ==========================================
+                    
+                    function toggleProfile() {
+                    document.getElementById('profileModal').classList.add('active');
+                    }
+                    
+                    function closeProfile() {
+                    document.getElementById('profileModal').classList.remove('active');
+                    }
+                    
+                    function copyCode() {
+                    const code = document.getElementById('profileCode').textContent;
+                    navigator.clipboard.writeText(code).then(() => {
+                    showToast('Code copied to clipboard!');
+                    }).catch(() => {
+                    // Fallback
+                    const input = document.createElement('input');
+                    input.value = code;
+                    document.body.appendChild(input);
+                    input.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(input);
+                    showToast('Code copied!');
+                    });
+                    }
+                    
+                    function switchTab(tab) {
+                    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                    event.target.classList.add('active');
+                    
+                    if (tab === 'chats') {
+                    document.getElementById('chatList').style.display = 'block';
+                    document.getElementById('statusSection').classList.remove('active');
+                    } else {
+                    showStatusSection();
+                    }
+                    }
+                    
+                    function toggleSidebar() {
+                    document.getElementById('sidebar').classList.toggle('open');
+                    }
+                    
+                    function setupContactsListener() {
+                    if (!isFirebaseConfigured || !database || !currentUser) return;
+                    
+                    // Listen for changes to contacts
+                    const contactsRef = database.ref('users/' + currentUser.uid + '/contacts');
+                    contactsRef.on('value', (snapshot) => {
+                    const contacts = snapshot.val();
+                    if (contacts) {
                     currentUser.contacts = contacts;
                     loadContacts();
-                }
-            });
-            
-            contactsListeners.push(contactsRef);
-        }
-
-        // ==========================================
-        // INITIALIZATION
-        // ==========================================
-
-        function init() {
-            const savedUser = localStorage.getItem('telesap_currentUser');
-            if (savedUser) {
-                currentUser = JSON.parse(savedUser);
-                
-                // Check if Firebase auth matches
-                if (isFirebaseConfigured && auth) {
-                    auth.onAuthStateChanged((user) => {
-                        if (user) {
-                            showMainApp();
-                        } else {
-                            showLogin();
-                        }
+                    }
                     });
-                } else {
+                    
+                    contactsListeners.push(contactsRef);
+                    }
+                    
+                    // ==========================================
+                    // INITIALIZATION
+                    // ==========================================
+                    
+                    function init() {
+                    const savedUser = localStorage.getItem('telesap_currentUser');
+                    if (savedUser) {
+                    currentUser = JSON.parse(savedUser);
+                    
+                    // Check if Firebase auth matches
+                    if (isFirebaseConfigured && auth) {
+                    auth.onAuthStateChanged((user) => {
+                    if (user) {
                     showMainApp();
-                }
-            } else {
-                showLogin();
-            }
-        }
-
-        // Start the app
-        init();
-
-        // Handle window resize
-        window.addEventListener('resize', () => {
-            if (window.innerWidth > 768) {
-                document.getElementById('sidebar').classList.remove('open');
-            }
-        });
-    </script>
-</body>
-</html>
+                    } else {
+                    showLogin();
+                    }
+                    });
+                    } else {
+                    showMainApp();
+                    }
+                    } else {
+                    showLogin();
+                    }
+                    }
+                    
+                    // Start the app
+                    init();
+                    
+                    // Handle window resize
+                    window.addEventListener('resize', () => {
+                    if (window.innerWidth > 768) {
+                    document.getElementById('sidebar').classList.remove('open');
+                    }
+                    });
+                    </script>
+                    </body>
+                    
+                    </html>
