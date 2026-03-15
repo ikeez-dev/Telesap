@@ -1,0 +1,2315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Telesap - Real-Time Chat</title>
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-storage-compat.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        :root {
+            --primary: #00a884;
+            --primary-dark: #008f72;
+            --secondary: #075e54;
+            --bg: #efeae2;
+            --chat-bg: #e5ddd5;
+            --chat-bubble: #ffffff;
+            --incoming-bubble: #ffffff;
+            --outgoing-bubble: #d9fdd3;
+            --text: #111b21;
+            --text-secondary: #667781;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        .app-container {
+            width: 100%;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background: var(--bg);
+            position: relative;
+        }
+
+        /* Auth Screens */
+        .auth-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #00a884 0%, #075e54 100%);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            z-index: 1000;
+            transition: opacity 0.3s ease;
+        }
+
+        .auth-screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+            display: none;
+        }
+
+        .auth-box {
+            background: white;
+            padding: 40px 30px;
+            border-radius: 20px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+            width: 90%;
+            max-width: 400px;
+            animation: slideUp 0.5s ease;
+        }
+
+        .logo-text {
+            font-size: 48px;
+            font-weight: 700;
+            color: white;
+            margin-bottom: 10px;
+            text-align: center;
+            text-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        }
+
+        .logo-subtitle {
+            color: rgba(255,255,255,0.9);
+            font-size: 16px;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+            width: 100%;
+        }
+
+        .input-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: var(--text-secondary);
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .input-group input {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 16px;
+            outline: none;
+            transition: all 0.2s;
+        }
+
+        .input-group input:focus {
+            border-color: var(--primary);
+        }
+
+        .btn-primary {
+            width: 100%;
+            padding: 16px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-top: 10px;
+        }
+
+        .btn-primary:hover {
+            background: var(--primary-dark);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+
+        .btn-primary:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .toggle-auth {
+            text-align: center;
+            margin-top: 20px;
+            color: white;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .toggle-auth:hover {
+            text-decoration: underline;
+        }
+
+        .code-display {
+            background: var(--bg);
+            padding: 20px;
+            border-radius: 10px;
+            font-family: monospace;
+            font-size: 24px;
+            letter-spacing: 3px;
+            text-align: center;
+            color: var(--primary);
+            margin: 20px 0;
+            word-break: break-all;
+            border: 2px dashed var(--primary);
+        }
+
+        /* Main App Layout */
+        .main-app {
+            display: none;
+            flex-direction: column;
+            height: 100vh;
+            width: 100%;
+        }
+
+        .main-app.active {
+            display: flex;
+        }
+
+        /* Header */
+        .app-header {
+            background: var(--secondary);
+            color: white;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: relative;
+            z-index: 100;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        .header-content {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .user-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: #dfe5e7;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 20px;
+            font-weight: 600;
+            color: var(--text);
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .user-avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .user-avatar::after {
+            content: '';
+            position: absolute;
+            bottom: 2px;
+            right: 2px;
+            width: 10px;
+            height: 10px;
+            background: #25d366;
+            border-radius: 50%;
+            border: 2px solid var(--secondary);
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .icon-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: transparent;
+            border: none;
+            color: white;
+            cursor: pointer;
+            font-size: 20px;
+            transition: all 0.2s;
+            position: relative;
+        }
+
+        .icon-btn:hover {
+            background: rgba(255,255,255,0.1);
+        }
+
+        .unread-badge {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            background: #ff4136;
+            color: white;
+            font-size: 11px;
+            font-weight: 700;
+            min-width: 20px;
+            height: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 10px;
+            padding: 0 6px;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 100%;
+            background: white;
+            border-right: 1px solid #d1d7db;
+            display: flex;
+            flex-direction: column;
+            height: calc(100vh - 70px);
+        }
+
+        .sidebar-header {
+            padding: 15px;
+            border-bottom: 1px solid #e9edef;
+            background: var(--bg);
+        }
+
+        .search-box {
+            background: white;
+            padding: 8px 15px;
+            border-radius: 25px;
+            display: flex;
+            align-items: center;
+            border: 1px solid #e0e0e0;
+        }
+
+        .search-box input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            font-size: 15px;
+            outline: none;
+            color: var(--text);
+            margin-left: 10px;
+        }
+
+        .tabs {
+            display: flex;
+            padding: 0;
+            background: var(--secondary);
+        }
+
+        .tab {
+            flex: 1;
+            padding: 15px;
+            color: rgba(255,255,255,0.7);
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            text-align: center;
+            transition: all 0.2s;
+            border-bottom: 3px solid transparent;
+        }
+
+        .tab.active {
+            color: white;
+            border-bottom-color: white;
+        }
+
+        .tab:hover {
+            background: rgba(255,255,255,0.1);
+        }
+
+        /* Chat List */
+        .chat-list {
+            flex: 1;
+            overflow-y: auto;
+            background: white;
+        }
+
+        .chat-item {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            padding: 15px;
+            cursor: pointer;
+            transition: all 0.2s;
+            border-bottom: 1px solid #f0f2f5;
+            position: relative;
+        }
+
+        .chat-item:hover {
+            background: #f0f2f5;
+        }
+
+        .chat-item.active {
+            background: #e9edef;
+        }
+
+        .chat-item.unread {
+            background: #fff8e1;
+        }
+
+        .chat-avatar {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: #dfe5e7;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 20px;
+            font-weight: 600;
+            color: var(--text);
+            flex-shrink: 0;
+            overflow: hidden;
+        }
+
+        .chat-avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .chat-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .chat-name-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 4px;
+        }
+
+        .chat-name {
+            font-weight: 600;
+            font-size: 16px;
+            color: var(--text);
+        }
+
+        .chat-time {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .chat-preview-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .chat-preview {
+            font-size: 14px;
+            color: var(--text-secondary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 200px;
+        }
+
+        .chat-preview.typing {
+            color: var(--primary);
+            font-style: italic;
+        }
+
+        .unread-count {
+            background: var(--primary);
+            color: white;
+            font-size: 12px;
+            font-weight: 600;
+            min-width: 20px;
+            height: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 50%;
+            padding: 0 6px;
+        }
+
+        /* Chat Area */
+        .chat-area {
+            flex: 1;
+            display: none;
+            flex-direction: column;
+            background: var(--chat-bg);
+            position: relative;
+            height: calc(100vh - 70px);
+        }
+
+        .chat-area.active {
+            display: flex;
+        }
+
+        .chat-header {
+            background: var(--bg);
+            padding: 15px 20px;
+            border-bottom: 1px solid #e9edef;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .chat-header-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .header-back {
+            display: none;
+            background: transparent;
+            border: none;
+            color: var(--primary);
+            font-size: 24px;
+            cursor: pointer;
+            margin-right: 10px;
+        }
+
+        .chat-user-info h3 {
+            margin: 0;
+            font-size: 16px;
+        }
+
+        .chat-user-info p {
+            margin: 0;
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            background-image: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" opacity="0.05"><rect fill="%23000" width="100" height="100"/></svg>');
+        }
+
+        .message {
+            max-width: 75%;
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 14px;
+            position: relative;
+            animation: messagePop 0.3s ease;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        }
+
+        .message.incoming {
+            background: var(--incoming-bubble);
+            align-self: flex-start;
+            border-bottom-left-radius: 2px;
+        }
+
+        .message.outgoing {
+            background: var(--outgoing-bubble);
+            align-self: flex-end;
+            border-bottom-right-radius: 2px;
+            margin-left: auto;
+        }
+
+        .message-text {
+            word-wrap: break-word;
+            line-height: 1.4;
+        }
+
+        .message-meta {
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 4px;
+            margin-top: 4px;
+        }
+
+        .message-time {
+            font-size: 11px;
+            color: var(--text-secondary);
+        }
+
+        .message-status {
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+
+        .message-status.read {
+            color: #53bdeb;
+        }
+
+        .typing-indicator {
+            display: none;
+            padding: 10px 20px;
+            background: var(--incoming-bubble);
+            border-radius: 15px;
+            align-self: flex-start;
+            margin-bottom: 10px;
+        }
+
+        .typing-indicator.active {
+            display: flex;
+            gap: 4px;
+        }
+
+        .typing-dot {
+            width: 8px;
+            height: 8px;
+            background: var(--text-secondary);
+            border-radius: 50%;
+            animation: typingBounce 1.4s infinite ease-in-out both;
+        }
+
+        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
+        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
+        .typing-dot:nth-child(3) { animation-delay: 0s; }
+
+        .message-input-area {
+            background: var(--bg);
+            padding: 15px;
+            display: flex;
+            gap: 10px;
+            align-items: flex-end;
+            border-top: 1px solid #e9edef;
+        }
+
+        .message-input {
+            flex: 1;
+            padding: 12px 15px;
+            border: none;
+            border-radius: 25px;
+            font-size: 15px;
+            outline: none;
+            background: white;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            transition: all 0.2s;
+            max-height: 100px;
+            resize: none;
+            min-height: 45px;
+        }
+
+        .message-input:focus {
+            box-shadow: 0 2px 8px rgba(0,168,132,0.3);
+        }
+
+        .send-btn {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            background: var(--primary);
+            border: none;
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            flex-shrink: 0;
+            font-size: 18px;
+        }
+
+        .send-btn:hover {
+            background: var(--primary-dark);
+            transform: scale(1.05);
+        }
+
+        /* Status Section */
+        .status-section {
+            display: none;
+            flex-direction: column;
+            background: var(--bg);
+            height: calc(100vh - 70px);
+        }
+
+        .status-section.active {
+            display: flex;
+        }
+
+        .status-header {
+            padding: 20px;
+            background: white;
+            border-bottom: 1px solid #e9edef;
+        }
+
+        .my-status {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            padding: 15px;
+            background: white;
+            cursor: pointer;
+            border-bottom: 1px solid #f0f2f5;
+        }
+
+        .my-status:hover {
+            background: #f0f2f5;
+        }
+
+        .status-avatar-container {
+            position: relative;
+        }
+
+        .status-avatar {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667781 0%, #111b21 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            color: white;
+            flex-shrink: 0;
+            overflow: hidden;
+            border: 3px solid white;
+            outline: 3px solid var(--primary);
+        }
+
+        .add-status-btn {
+            position: absolute;
+            bottom: 0;
+            right: 0;
+            width: 24px;
+            height: 24px;
+            background: var(--primary);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 16px;
+            border: 2px solid white;
+        }
+
+        .status-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px 0;
+        }
+
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            padding: 15px;
+            background: white;
+            border-bottom: 1px solid #f0f2f5;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .status-item:hover {
+            background: #f0f2f5;
+        }
+
+        .status-content {
+            flex: 1;
+        }
+
+        .status-name {
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .status-time {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .status-text-preview {
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-top: 4px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Modals */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            backdrop-filter: blur(5px);
+        }
+
+        .modal-overlay.active {
+            display: flex;
+        }
+
+        .modal {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            width: 90%;
+            max-width: 400px;
+            animation: scaleIn 0.3s ease;
+            position: relative;
+        }
+
+        .modal-header {
+            margin-bottom: 25px;
+            text-align: center;
+        }
+
+        .modal-title {
+            font-size: 24px;
+            font-weight: 700;
+            margin-bottom: 10px;
+            color: var(--text);
+        }
+
+        .modal-desc {
+            color: var(--text-secondary);
+            font-size: 15px;
+            line-height: 1.5;
+        }
+
+        .close-modal {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: none;
+            border: none;
+            font-size: 24px;
+            color: var(--text-secondary);
+            cursor: pointer;
+            width: 30px;
+            height: 30px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 50%;
+            transition: all 0.2s;
+        }
+
+        .close-modal:hover {
+            background: var(--bg);
+            color: var(--text);
+        }
+
+        .profile-modal-content {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .profile-avatar-large {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 48px;
+            font-weight: 700;
+            color: white;
+            position: relative;
+            overflow: hidden;
+            border: 4px solid white;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+
+        .profile-avatar-large img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .profile-info {
+            text-align: center;
+            width: 100%;
+        }
+
+        .profile-info h2 {
+            color: var(--text-secondary);
+            font-size: 14px;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .profile-name {
+            font-size: 24px;
+            font-weight: 600;
+            margin-bottom: 5px;
+        }
+
+        .profile-phone {
+            color: var(--text-secondary);
+            margin-bottom: 15px;
+        }
+
+        .profile-code-box {
+            background: var(--bg);
+            padding: 15px;
+            border-radius: 10px;
+            margin: 15px 0;
+        }
+
+        .profile-code {
+            font-family: monospace;
+            font-size: 20px;
+            color: var(--primary);
+            font-weight: 600;
+            letter-spacing: 2px;
+        }
+
+        .profile-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+            width: 100%;
+        }
+
+        .btn-secondary {
+            flex: 1;
+            padding: 12px;
+            background: var(--bg);
+            border: 2px solid var(--primary);
+            color: var(--primary);
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-secondary:hover {
+            background: var(--primary);
+            color: white;
+        }
+
+        .btn-danger {
+            flex: 1;
+            padding: 12px;
+            background: #dc3545;
+            border: none;
+            color: white;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-danger:hover {
+            background: #c82333;
+        }
+
+        /* Empty States */
+        .empty-state {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: var(--text-secondary);
+            text-align: center;
+            padding: 40px;
+        }
+
+        .empty-icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+            opacity: 0.3;
+        }
+
+        /* Loading Spinner */
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid rgba(255,255,255,0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Animations */
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes messagePop {
+            0% {
+                transform: scale(0.8);
+                opacity: 0;
+            }
+            50% {
+                transform: scale(1.05);
+            }
+            100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        @keyframes typingBounce {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+
+        @keyframes scaleIn {
+            from {
+                transform: scale(0.8);
+                opacity: 0;
+            }
+            to {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(0,0,0,0.2);
+            border-radius: 3px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(0,0,0,0.3);
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .sidebar {
+                position: absolute;
+                transform: translateX(-100%);
+                transition: transform 0.3s;
+                z-index: 50;
+                width: 100%;
+            }
+
+            .sidebar.open {
+                transform: translateX(0);
+            }
+
+            .chat-area {
+                position: absolute;
+                top: 70px;
+                left: 0;
+                width: 100%;
+                z-index: 40;
+                transform: translateX(100%);
+                transition: transform 0.3s;
+            }
+
+            .chat-area.active {
+                transform: translateX(0);
+            }
+
+            .header-back {
+                display: block;
+            }
+
+            .status-section {
+                position: absolute;
+                top: 70px;
+                left: 0;
+                width: 100%;
+                height: calc(100vh - 70px);
+                z-index: 40;
+                transform: translateX(-100%);
+                transition: transform 0.3s;
+            }
+
+            .status-section.active {
+                transform: translateX(0);
+            }
+        }
+
+        /* Toast Notifications */
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            background: #333;
+            color: white;
+            padding: 12px 24px;
+            border-radius: 25px;
+            font-size: 14px;
+            z-index: 3000;
+            opacity: 0;
+            transition: all 0.3s ease;
+        }
+
+        .toast.show {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+        }
+
+        /* Online Indicator */
+        .online-indicator {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            background: #25d366;
+            border-radius: 50%;
+            margin-right: 5px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Auth Screens -->
+    <div class="auth-screen" id="loginScreen">
+        <div class="auth-box">
+            <div style="text-align: center; margin-bottom: 30px;">
+                <div style="font-size: 64px; margin-bottom: 10px;">💬</div>
+                <div class="logo-text" style="color: var(--primary); font-size: 36px;">Telesap</div>
+                <div style="color: var(--text-secondary);">Real-time messaging</div>
+            </div>
+            
+            <div class="input-group">
+                <label>Email Address</label>
+                <input type="email" id="loginEmail" placeholder="your@email.com">
+            </div>
+            
+            <div class="input-group">
+                <label>Password</label>
+                <input type="password" id="loginPassword" placeholder="Enter your password">
+            </div>
+            
+            <button class="btn-primary" id="loginBtn" onclick="handleLogin()">
+                <span id="loginText">Log In</span>
+            </button>
+            
+            <div class="toggle-auth" onclick="showRegister()" style="color: var(--text-secondary);">
+                New to Telesap? <strong style="color: var(--primary);">Create account</strong>
+            </div>
+        </div>
+    </div>
+
+    <div class="auth-screen hidden" id="registerScreen">
+        <div class="auth-box">
+            <div style="text-align: center; margin-bottom: 30px;">
+                <div style="font-size: 48px; margin-bottom: 10px;">🚀</div>
+                <div class="logo-text" style="color: var(--primary); font-size: 36px;">Join Telesap</div>
+            </div>
+            
+            <div class="input-group">
+                <label>Full Name</label>
+                <input type="text" id="regName" placeholder="John Doe" maxlength="50">
+            </div>
+            
+            <div class="input-group">
+                <label>Email Address</label>
+                <input type="email" id="regEmail" placeholder="your@email.com">
+            </div>
+            
+            <div class="input-group">
+                <label>Your Telesap Code</label>
+                <input type="text" id="regCode" placeholder="Auto-generated" readonly style="background: var(--bg); font-family: monospace; letter-spacing: 2px;">
+                <small style="color: var(--text-secondary); display: block; margin-top: 5px;">Share this code with friends so they can add you</small>
+            </div>
+            
+            <div class="input-group">
+                <label>Password</label>
+                <input type="password" id="regPassword" placeholder="Create password (min 6 chars)">
+            </div>
+            
+            <button class="btn-primary" id="regBtn" onclick="handleRegister()">
+                <span id="regText">Create Account</span>
+            </button>
+            
+            <div class="toggle-auth" onclick="showLogin()" style="color: var(--text-secondary);">
+                Already have an account? <strong style="color: var(--primary);">Log in</strong>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main App -->
+    <div class="main-app" id="mainApp">
+        <!-- Header -->
+        <div class="app-header">
+            <div class="header-content">
+                <button class="icon-btn menu-toggle" onclick="toggleSidebar()" style="display: none;">☰</button>
+                <div class="user-avatar" id="headerAvatar" onclick="toggleProfile()">
+                    <span id="headerInitial">?</span>
+                </div>
+                <div style="font-weight: 600;" id="headerUserName">User</div>
+            </div>
+            <div class="header-actions">
+                <button class="icon-btn" onclick="showAddContact()" title="Add Contact">➕</button>
+                <button class="icon-btn" onclick="showStatusSection()" title="Status">📷</button>
+                <button class="icon-btn" onclick="toggleProfile()" title="Profile">👤</button>
+                <button class="icon-btn" onclick="logout()" title="Logout">🚪</button>
+            </div>
+        </div>
+
+        <!-- Sidebar -->
+        <div class="sidebar" id="sidebar">
+            <div class="tabs">
+                <div class="tab active" onclick="switchTab('chats')">Chats</div>
+                <div class="tab" onclick="switchTab('status')">Status</div>
+            </div>
+            <div class="sidebar-header">
+                <div class="search-box">
+                    <span>🔍</span>
+                    <input type="text" placeholder="Search or start new chat" onkeyup="searchChats(this.value)">
+                </div>
+            </div>
+            <div class="chat-list" id="chatList">
+                <div class="empty-state">
+                    <div class="empty-icon">💬</div>
+                    <div>No chats yet</div>
+                    <div>Add contacts using their Telesap code</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Chat Area -->
+        <div class="chat-area" id="chatArea">
+            <div class="chat-header">
+                <div style="display: flex; align-items: center;">
+                    <button class="header-back" onclick="closeChatArea()">←</button>
+                    <div class="chat-header-info">
+                        <div class="user-avatar" id="chatAvatar">
+                            <span id="chatInitial">?</span>
+                        </div>
+                        <div class="chat-user-info">
+                            <h3 id="chatName">Select a chat</h3>
+                            <p id="chatStatus"><span class="online-indicator" style="display: none;"></span><span id="statusText">Tap a contact to start chatting</span></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="chat-messages" id="chatMessages">
+                <div class="empty-state">
+                    <div class="empty-icon">👋</div>
+                    <div>Welcome to Telesap</div>
+                    <div>Select a contact to start messaging</div>
+                </div>
+            </div>
+            
+            <div class="typing-indicator" id="typingIndicator">
+                <div class="typing-dot"></div>
+                <div class="typing-dot"></div>
+                <div class="typing-dot"></div>
+            </div>
+            
+            <div class="message-input-area">
+                <textarea class="message-input" id="messageInput" placeholder="Type a message" rows="1" onkeydown="handleKeyDown(event)" oninput="autoResize(this)"></textarea>
+                <button class="send-btn" onclick="sendMessage()">➤</button>
+            </div>
+        </div>
+
+        <!-- Status Section -->
+        <div class="status-section" id="statusSection">
+            <div class="my-status" onclick="showStatusModal()">
+                <div class="status-avatar-container">
+                    <div class="status-avatar" id="myStatusAvatar">
+                        <span id="myStatusInitial">?</span>
+                    </div>
+                    <div class="add-status-btn">+</div>
+                </div>
+                <div class="status-content">
+                    <div class="status-name">My Status</div>
+                    <div class="status-time" id="myStatusTime">Tap to add status update</div>
+                </div>
+            </div>
+            <div class="status-list" id="statusList">
+                <div class="empty-state">
+                    <div class="empty-icon">📷</div>
+                    <div>No status updates</div>
+                    <div>Be the first to share!</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Contact Modal -->
+    <div class="modal-overlay" id="addContactModal">
+        <div class="modal">
+            <button class="close-modal" onclick="closeAddContact()">×</button>
+            <div class="modal-header">
+                <div class="modal-title">Add Contact</div>
+                <div class="modal-desc">Enter their unique Telesap code to start chatting</div>
+            </div>
+            <div class="input-group">
+                <label>Telesap Code</label>
+                <input type="text" id="contactCode" placeholder="e.g., TELE-A1B2C3" maxlength="20" style="text-transform: uppercase;">
+            </div>
+            <button class="btn-primary" onclick="addContact()">Add Contact</button>
+        </div>
+    </div>
+
+    <!-- Profile Modal -->
+    <div class="modal-overlay" id="profileModal">
+        <div class="modal">
+            <button class="close-modal" onclick="closeProfile()">×</button>
+            <div class="profile-modal-content">
+                <div class="profile-avatar-large" id="profileAvatar">
+                    <span id="profileInitial">?</span>
+                </div>
+                <div class="profile-info">
+                    <h2>Your Name</h2>
+                    <div class="profile-name" id="profileName">User</div>
+                    
+                    <h2>Phone/Email</h2>
+                    <div class="profile-phone" id="profileEmail">user@email.com</div>
+                    
+                    <h2>Your Telesap Code</h2>
+                    <div class="profile-code-box">
+                        <div class="profile-code" id="profileCode" onclick="copyCode()">TELE-XXXXXX</div>
+                    </div>
+                    <small style="color: var(--text-secondary);">Click to copy</small>
+                </div>
+                <div class="profile-actions">
+                    <button class="btn-secondary" onclick="closeProfile()">Close</button>
+                    <button class="btn-danger" onclick="logout()">Logout</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Status Update Modal -->
+    <div class="modal-overlay" id="statusModal">
+        <div class="modal">
+            <button class="close-modal" onclick="closeStatusModal()">×</button>
+            <div class="modal-header">
+                <div class="modal-title">Update Status</div>
+                <div class="modal-desc">Share what you're up to with your contacts</div>
+            </div>
+            <div class="input-group">
+                <label>What's on your mind?</label>
+                <input type="text" id="statusText" placeholder="Type your status..." maxlength="200">
+            </div>
+            <button class="btn-primary" onclick="postStatus()">Post Status</button>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // ==========================================
+        // TELESAP - Real-Time Chat Application
+        // Using Firebase for real-time messaging
+        // ==========================================
+
+        // Firebase Configuration - REPLACE WITH YOUR OWN CONFIG
+        // Get your free config from: https://firebase.google.com/docs/web/setup
+        const firebaseConfig = {
+            apiKey: "AIzaSyD3vLWzb8GgUudoK7r4CNFgoFVz4lf5gMQ",
+            authDomain: "telesap-d243b.firebaseapp.com",
+            databaseURL:"https://telesap-d243b-default-rtdb.firebaseio.com/",
+            projectId: "telesap-d243b",
+            storageBucket: "telesap-d243b.firebasestorage.app",
+    messagingSenderId: "995112210477",
+    appId: "1:995112210477:web:e1edd1435b97e1b57a28a4"
+        };
+
+        // Initialize Firebase (if config is valid)
+        let app, auth, database, storage;
+        let currentUser = null;
+        let currentChat = null;
+        let messagesRef = null;
+        let typingRef = null;
+        let presenceRef = null;
+        let contactsListeners = [];
+
+        // Check if Firebase is properly configured
+        const isFirebaseConfigured = !firebaseConfig.apiKey.includes('Dummy');
+
+        if (isFirebaseConfigured) {
+            try {
+                app = firebase.initializeApp(firebaseConfig);
+                auth = firebase.auth();
+                database = firebase.database();
+                storage = firebase.storage();
+                console.log('Firebase initialized successfully');
+            } catch (error) {
+                console.error('Firebase initialization failed:', error);
+                showToast('Firebase configuration error. Please check your config.');
+            }
+        } else {
+            console.warn('Firebase not configured. Running in demo mode with localStorage.');
+        }
+
+        // ==========================================
+        // UTILITY FUNCTIONS
+        // ==========================================
+
+        function generateCode() {
+            return 'TELE-' + Math.random().toString(36).substring(2, 8).toUpperCase();
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        function getInitials(name) {
+            return name.split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2);
+        }
+
+        function formatTime(timestamp) {
+            if (!timestamp) return '';
+            const date = new Date(timestamp);
+            const now = new Date();
+            const diff = Math.floor((now - date) / 1000 / 60);
+            
+            if (diff < 1) return 'Just now';
+            if (diff < 60) return `${diff}m ago`;
+            if (diff < 1440) return date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+            return date.toLocaleDateString([], {month: 'short', day: 'numeric'});
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // ==========================================
+        // AUTHENTICATION
+        // ==========================================
+
+        function showLogin() {
+            document.getElementById('loginScreen').classList.remove('hidden');
+            document.getElementById('registerScreen').classList.add('hidden');
+        }
+
+        function showRegister() {
+            document.getElementById('loginScreen').classList.add('hidden');
+            document.getElementById('registerScreen').classList.remove('hidden');
+            document.getElementById('regCode').value = generateCode();
+        }
+
+        async function handleLogin() {
+            const email = document.getElementById('loginEmail').value.trim();
+            const password = document.getElementById('loginPassword').value;
+            const btn = document.getElementById('loginBtn');
+            const btnText = document.getElementById('loginText');
+
+            if (!email || !password) {
+                showToast('Please fill in all fields');
+                return;
+            }
+
+            btn.disabled = true;
+            btnText.textContent = 'Logging in...';
+
+            try {
+                if (isFirebaseConfigured && auth) {
+                    const userCredential = await auth.signInWithEmailAndPassword(email, password);
+                    const userData = await loadUserData(userCredential.user.uid);
+                    currentUser = userData;
+                } else {
+                    // Demo mode with localStorage
+                    const users = JSON.parse(localStorage.getItem('telesap_users') || '{}');
+                    const user = Object.values(users).find(u => u.email === email && u.password === password);
+                    if (!user) throw new Error('Invalid credentials');
+                    currentUser = user;
+                }
+                
+                localStorage.setItem('telesap_currentUser', JSON.stringify(currentUser));
+                showMainApp();
+                showToast('Welcome back, ' + currentUser.name + '!');
+            } catch (error) {
+                showToast(error.message || 'Login failed');
+                btn.disabled = false;
+                btnText.textContent = 'Log In';
+            }
+        }
+
+        async function handleRegister() {
+            const name = document.getElementById('regName').value.trim();
+            const email = document.getElementById('regEmail').value.trim();
+            const code = document.getElementById('regCode').value.trim().toUpperCase();
+            const password = document.getElementById('regPassword').value;
+            const btn = document.getElementById('regBtn');
+            const btnText = document.getElementById('regText');
+
+            if (!name || !email || !code || !password) {
+                showToast('Please fill in all fields');
+                return;
+            }
+
+            if (password.length < 6) {
+                showToast('Password must be at least 6 characters');
+                return;
+            }
+
+            btn.disabled = true;
+            btnText.textContent = 'Creating account...';
+
+            try {
+                const userData = {
+                    name,
+                    email,
+                    code,
+                    password, // In production, hash this!
+                    avatar: null,
+                    createdAt: new Date().toISOString(),
+                    contacts: [],
+                    status: null,
+                    lastSeen: new Date().toISOString()
+                };
+
+                if (isFirebaseConfigured && auth) {
+                    const userCredential = await auth.createUserWithEmailAndPassword(email, password);
+                    userData.uid = userCredential.user.uid;
+                    await database.ref('users/' + userData.uid).set(userData);
+                    await database.ref('codes/' + code).set(userData.uid);
+                } else {
+                    // Demo mode
+                    const users = JSON.parse(localStorage.getItem('telesap_users') || '{}');
+                    if (users[code]) throw new Error('Code already exists');
+                    userData.uid = 'local_' + Date.now();
+                    users[code] = userData;
+                    localStorage.setItem('telesap_users', JSON.stringify(users));
+                }
+
+                currentUser = userData;
+                localStorage.setItem('telesap_currentUser', JSON.stringify(currentUser));
+                showMainApp();
+                showToast('Account created! Your code: ' + code);
+            } catch (error) {
+                showToast(error.message || 'Registration failed');
+                btn.disabled = false;
+                btnText.textContent = 'Create Account';
+            }
+        }
+
+        async function loadUserData(uid) {
+            if (isFirebaseConfigured && database) {
+                const snapshot = await database.ref('users/' + uid).once('value');
+                return snapshot.val();
+            }
+            return JSON.parse(localStorage.getItem('telesap_currentUser'));
+        }
+
+        function logout() {
+            // Remove listeners
+            if (messagesRef) messagesRef.off();
+            if (typingRef) typingRef.off();
+            if (presenceRef) presenceRef.off();
+            contactsListeners.forEach(ref => ref.off());
+            contactsListeners = [];
+
+            if (isFirebaseConfigured && auth) {
+                auth.signOut();
+            }
+            
+            currentUser = null;
+            currentChat = null;
+            localStorage.removeItem('telesap_currentUser');
+            document.getElementById('mainApp').classList.remove('active');
+            showLogin();
+            showToast('Logged out successfully');
+        }
+
+        // ==========================================
+        // MAIN APP
+        // ==========================================
+
+        function showMainApp() {
+            document.getElementById('mainApp').classList.add('active');
+            document.getElementById('loginScreen').classList.add('hidden');
+            document.getElementById('registerScreen').classList.add('hidden');
+
+            // Update UI
+            document.getElementById('headerUserName').textContent = currentUser.name;
+            document.getElementById('headerInitial').textContent = getInitials(currentUser.name);
+            document.getElementById('profileName').textContent = currentUser.name;
+            document.getElementById('profileEmail').textContent = currentUser.email;
+            document.getElementById('profileCode').textContent = currentUser.code;
+            document.getElementById('myStatusInitial').textContent = getInitials(currentUser.name);
+
+            // Setup presence
+            setupPresence();
+            
+            // Load data
+            loadContacts();
+            loadStatuses();
+            setupContactsListener();
+        }
+
+        function setupPresence() {
+            if (!isFirebaseConfigured || !database || !currentUser) return;
+
+            const userStatusRef = database.ref('status/' + currentUser.uid);
+            const connectedRef = database.ref('.info/connected');
+
+            connectedRef.on('value', (snap) => {
+                if (snap.val() === true) {
+                    userStatusRef.set({
+                        state: 'online',
+                        lastChanged: firebase.database.ServerValue.TIMESTAMP
+                    });
+                    userStatusRef.onDisconnect().set({
+                        state: 'offline',
+                        lastChanged: firebase.database.ServerValue.TIMESTAMP
+                    });
+                }
+            });
+        }
+
+        // ==========================================
+        // CONTACTS & CHATS
+        // ==========================================
+
+        async function loadContacts() {
+            const chatList = document.getElementById('chatList');
+            
+            if (!currentUser.contacts || currentUser.contacts.length === 0) {
+                chatList.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-icon">💬</div>
+                        <div>No chats yet</div>
+                        <div style="font-size: 14px; margin-top: 10px;">Add contacts using their Telesap code</div>
+                        <button class="btn-primary" style="margin-top: 20px; width: auto; padding: 10px 20px;" onclick="showAddContact()">Add First Contact</button>
+                    </div>
+                `;
+                return;
+            }
+
+            chatList.innerHTML = '';
+            
+            for (const contactCode of currentUser.contacts) {
+                await loadContactItem(contactCode);
+            }
+        }
+
+        async function loadContactItem(contactCode) {
+            const chatList = document.getElementById('chatList');
+            
+            try {
+                let contact;
+                if (isFirebaseConfigured && database) {
+                    const codeSnapshot = await database.ref('codes/' + contactCode).once('value');
+                    const contactUid = codeSnapshot.val();
+                    if (!contactUid) return;
+                    const userSnapshot = await database.ref('users/' + contactUid).once('value');
+                    contact = userSnapshot.val();
+                } else {
+                    const users = JSON.parse(localStorage.getItem('telesap_users') || '{}');
+                    contact = users[contactCode];
+                }
+
+                if (!contact) return;
+
+                const chatItem = document.createElement('div');
+                chatItem.className = 'chat-item';
+                chatItem.dataset.code = contactCode;
+                chatItem.dataset.uid = contact.uid || contactCode;
+                chatItem.onclick = () => openChat(contact);
+
+                chatItem.innerHTML = `
+                    <div class="chat-avatar">
+                        <span>${getInitials(contact.name)}</span>
+                    </div>
+                    <div class="chat-info">
+                        <div class="chat-name-row">
+                            <div class="chat-name">${contact.name}</div>
+                            <div class="chat-time" id="time-${contactCode}">--</div>
+                        </div>
+                        <div class="chat-preview-row">
+                            <div class="chat-preview" id="preview-${contactCode}">Tap to chat</div>
+                            <div class="unread-count" id="unread-${contactCode}" style="display: none;">0</div>
+                        </div>
+                    </div>
+                `;
+
+                chatList.appendChild(chatItem);
+
+                // Setup real-time listener for this chat
+                setupChatListener(contact);
+                
+            } catch (error) {
+                console.error('Error loading contact:', error);
+            }
+        }
+
+        function setupChatListener(contact) {
+            if (!isFirebaseConfigured || !database || !currentUser) return;
+
+            const chatKey = getChatKey(currentUser.uid || currentUser.code, contact.uid || contact.code);
+            const messagesRef = database.ref('messages/' + chatKey).limitToLast(50);
+
+            messagesRef.on('value', (snapshot) => {
+                updateChatPreview(contact.code, snapshot.val());
+            });
+
+            contactsListeners.push(messagesRef);
+        }
+
+        function updateChatPreview(contactCode, messages) {
+            const timeEl = document.getElementById(`time-${contactCode}`);
+            const previewEl = document.getElementById(`preview-${contactCode}`);
+            const unreadEl = document.getElementById(`unread-${contactCode}`);
+            
+            if (!messages || Object.keys(messages).length === 0) return;
+
+            const messageArray = Object.values(messages).sort((a, b) => a.timestamp - b.timestamp);
+            const lastMessage = messageArray[messageArray.length - 1];
+            
+            if (timeEl) timeEl.textContent = formatTime(lastMessage.timestamp);
+            if (previewEl) {
+                const prefix = lastMessage.from === (currentUser.uid || currentUser.code) ? 'You: ' : '';
+                previewEl.textContent = prefix + lastMessage.text.substring(0, 30);
+                previewEl.classList.remove('typing');
+            }
+
+            // Count unread
+            const unread = messageArray.filter(m => 
+                m.to === (currentUser.uid || currentUser.code) && !m.read
+            ).length;
+            
+            if (unreadEl) {
+                unreadEl.textContent = unread;
+                unreadEl.style.display = unread > 0 ? 'flex' : 'none';
+            }
+
+            // Update chat if open
+            if (currentChat && currentChat.code === contactCode) {
+                displayMessages(messageArray);
+            }
+        }
+
+        function getChatKey(user1, user2) {
+            return [user1, user2].sort().join('_');
+        }
+
+        async function openChat(contact) {
+            currentChat = contact;
+            
+            // Update UI
+            document.querySelectorAll('.chat-item').forEach(item => {
+                item.classList.remove('active');
+                if (item.dataset.code === contact.code) item.classList.add('active');
+            });
+
+            document.getElementById('chatArea').classList.add('active');
+            document.getElementById('sidebar').classList.remove('open');
+            
+            document.getElementById('chatName').textContent = contact.name;
+            document.getElementById('chatInitial').textContent = getInitials(contact.name);
+            
+            // Check online status
+            checkOnlineStatus(contact);
+
+            // Load messages
+            await loadMessages(contact);
+            
+            // Setup real-time listener
+            setupMessagesListener(contact);
+            
+            // Setup typing listener
+            setupTypingListener(contact);
+        }
+
+        async function checkOnlineStatus(contact) {
+            if (!isFirebaseConfigured || !database) {
+                document.getElementById('statusText').textContent = 'Offline';
+                return;
+            }
+
+            const statusRef = database.ref('status/' + (contact.uid || contact.code));
+            statusRef.on('value', (snapshot) => {
+                const status = snapshot.val();
+                const indicator = document.querySelector('.online-indicator');
+                const text = document.getElementById('statusText');
+                
+                if (status && status.state === 'online') {
+                    indicator.style.display = 'inline-block';
+                    text.textContent = 'Online';
+                } else {
+                    indicator.style.display = 'none';
+                    text.textContent = 'Last seen ' + formatTime(status?.lastChanged);
+                }
+            });
+        }
+
+        async function loadMessages(contact) {
+            const chatKey = getChatKey(currentUser.uid || currentUser.code, contact.uid || contact.code);
+            
+            try {
+                let messages = [];
+                if (isFirebaseConfigured && database) {
+                    const snapshot = await database.ref('messages/' + chatKey).limitToLast(50).once('value');
+                    const data = snapshot.val();
+                    messages = data ? Object.values(data).sort((a, b) => a.timestamp - b.timestamp) : [];
+                } else {
+                    const allMessages = JSON.parse(localStorage.getItem('telesap_messages') || '{}');
+                    messages = allMessages[chatKey] || [];
+                }
+                
+                displayMessages(messages);
+                
+                // Mark as read
+                markMessagesAsRead(contact);
+            } catch (error) {
+                console.error('Error loading messages:', error);
+            }
+        }
+
+        function displayMessages(messages) {
+            const container = document.getElementById('chatMessages');
+            container.innerHTML = '';
+
+            if (messages.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-icon">👋</div>
+                        <div>No messages yet</div>
+                        <div>Say hello to ${currentChat.name}!</div>
+                    </div>
+                `;
+                return;
+            }
+
+            messages.forEach(msg => {
+                const isOutgoing = msg.from === (currentUser.uid || currentUser.code);
+                const messageDiv = document.createElement('div');
+                messageDiv.className = `message ${isOutgoing ? 'outgoing' : 'incoming'}`;
+                
+                const statusIcon = isOutgoing ? (msg.read ? '✓✓' : '✓') : '';
+                
+                messageDiv.innerHTML = `
+                    <div class="message-text">${escapeHtml(msg.text)}</div>
+                    <div class="message-meta">
+                        <span class="message-time">${formatTime(msg.timestamp)}</span>
+                        ${isOutgoing ? `<span class="message-status ${msg.read ? 'read' : ''}">${statusIcon}</span>` : ''}
+                    </div>
+                `;
+                
+                container.appendChild(messageDiv);
+            });
+
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function setupMessagesListener(contact) {
+            if (!isFirebaseConfigured || !database) return;
+
+            const chatKey = getChatKey(currentUser.uid || currentUser.code, contact.uid || contact.code);
+            
+            if (messagesRef) messagesRef.off();
+            
+            messagesRef = database.ref('messages/' + chatKey).limitToLast(50);
+            messagesRef.on('value', (snapshot) => {
+                const data = snapshot.val();
+                if (data) {
+                    const messages = Object.values(data).sort((a, b) => a.timestamp - b.timestamp);
+                    displayMessages(messages);
+                    markMessagesAsRead(contact);
+                }
+            });
+        }
+
+        async function markMessagesAsRead(contact) {
+            if (!isFirebaseConfigured || !database) return;
+            
+            const chatKey = getChatKey(currentUser.uid || currentUser.code, contact.uid || contact.code);
+            const updates = {};
+            
+            const snapshot = await database.ref('messages/' + chatKey).once('value');
+            snapshot.forEach(child => {
+                const msg = child.val();
+                if (msg.to === (currentUser.uid || currentUser.code) && !msg.read) {
+                    updates[child.key + '/read'] = true;
+                }
+            });
+            
+            if (Object.keys(updates).length > 0) {
+                await database.ref('messages/' + chatKey).update(updates);
+            }
+        }
+
+        function closeChatArea() {
+            document.getElementById('chatArea').classList.remove('active');
+            document.getElementById('statusSection').classList.remove('active');
+            
+            if (messagesRef) {
+                messagesRef.off();
+                messagesRef = null;
+            }
+            if (typingRef) {
+                typingRef.off();
+                typingRef = null;
+            }
+            
+            currentChat = null;
+        }
+
+        // ==========================================
+        // MESSAGING
+        // ==========================================
+
+        async function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const text = input.value.trim();
+            
+            if (!text || !currentChat) return;
+
+            const chatKey = getChatKey(currentUser.uid || currentUser.code, currentChat.uid || currentChat.code);
+            const messageData = {
+                from: currentUser.uid || currentUser.code,
+                to: currentChat.uid || currentChat.code,
+                text: text,
+                timestamp: Date.now(),
+                read: false
+            };
+
+            try {
+                if (isFirebaseConfigured && database) {
+                    await database.ref('messages/' + chatKey).push(messageData);
+                } else {
+                    // LocalStorage fallback
+                    const allMessages = JSON.parse(localStorage.getItem('telesap_messages') || '{}');
+                    if (!allMessages[chatKey]) allMessages[chatKey] = [];
+                    allMessages[chatKey].push(messageData);
+                    localStorage.setItem('telesap_messages', JSON.stringify(allMessages));
+                    
+                    // Simulate received message for demo
+                    setTimeout(() => {
+                        const reply = {
+                            from: currentChat.uid || currentChat.code,
+                            to: currentUser.uid || currentUser.code,
+                            text: 'Thanks for your message! 👋 (Demo reply)',
+                            timestamp: Date.now(),
+                            read: false
+                        };
+                        allMessages[chatKey].push(reply);
+                        localStorage.setItem('telesap_messages', JSON.stringify(allMessages));
+                        loadMessages(currentChat);
+                    }, 2000);
+                    
+                    loadMessages(currentChat);
+                }
+
+                input.value = '';
+                input.style.height = 'auto';
+                
+                // Clear typing indicator
+                clearTyping();
+                
+            } catch (error) {
+                showToast('Failed to send message');
+                console.error(error);
+            }
+        }
+
+        function setupTypingListener(contact) {
+            if (!isFirebaseConfigured || !database) return;
+
+            const chatKey = getChatKey(currentUser.uid || currentUser.code, contact.uid || contact.code);
+            
+            if (typingRef) typingRef.off();
+            
+            typingRef = database.ref('typing/' + chatKey + '/' + (contact.uid || contact.code));
+            typingRef.on('value', (snapshot) => {
+                const isTyping = snapshot.val();
+                const indicator = document.getElementById('typingIndicator');
+                
+                if (isTyping && isTyping > Date.now() - 5000) {
+                    indicator.classList.add('active');
+                } else {
+                    indicator.classList.remove('active');
+                }
+            });
+        }
+
+        let typingTimeout;
+        function handleTyping() {
+            if (!currentChat || !isFirebaseConfigured || !database) return;
+
+            const chatKey = getChatKey(currentUser.uid || currentUser.code, currentChat.uid || currentChat.code);
+            const typingRef = database.ref('typing/' + chatKey + '/' + (currentUser.uid || currentUser.code));
+            
+            typingRef.set(Date.now());
+            
+            clearTimeout(typingTimeout);
+            typingTimeout = setTimeout(() => {
+                clearTyping();
+            }, 5000);
+        }
+
+        function clearTyping() {
+            if (!currentChat || !isFirebaseConfigured || !database) return;
+            
+            const chatKey = getChatKey(currentUser.uid || currentUser.code, currentChat.uid || currentChat.code);
+            database.ref('typing/' + chatKey + '/' + (currentUser.uid || currentUser.code)).remove();
+        }
+
+        function handleKeyDown(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            } else {
+                handleTyping();
+            }
+        }
+
+        function autoResize(textarea) {
+            textarea.style.height = 'auto';
+            textarea.style.height = textarea.scrollHeight + 'px';
+        }
+
+        // ==========================================
+        // ADD CONTACT
+        // ==========================================
+
+        function showAddContact() {
+            document.getElementById('addContactModal').classList.add('active');
+            document.getElementById('contactCode').value = '';
+            document.getElementById('contactCode').focus();
+        }
+
+        function closeAddContact() {
+            document.getElementById('addContactModal').classList.remove('active');
+        }
+
+        async function addContact() {
+            const code = document.getElementById('contactCode').value.trim().toUpperCase();
+            
+            if (!code) {
+                showToast('Please enter a code');
+                return;
+            }
+
+            if (code === currentUser.code) {
+                showToast("You can't add yourself!");
+                return;
+            }
+
+            if (currentUser.contacts.includes(code)) {
+                showToast('This user is already in your contacts');
+                return;
+            }
+
+            try {
+                let contactExists = false;
+                
+                if (isFirebaseConfigured && database) {
+                    const snapshot = await database.ref('codes/' + code).once('value');
+                    contactExists = snapshot.exists();
+                } else {
+                    const users = JSON.parse(localStorage.getItem('telesap_users') || '{}');
+                    contactExists = !!users[code];
+                }
+
+                if (!contactExists) {
+                    showToast('User not found. Check the code and try again.');
+                    return;
+                }
+
+                // Add to contacts
+                currentUser.contacts.push(code);
+                
+                if (isFirebaseConfigured && database) {
+                    await database.ref('users/' + currentUser.uid + '/contacts').set(currentUser.contacts);
+                } else {
+                    const users = JSON.parse(localStorage.getItem('telesap_users') || '{}');
+                    users[currentUser.code] = currentUser;
+                    localStorage.setItem('telesap_users', JSON.stringify(users));
+                    localStorage.setItem('telesap_currentUser', JSON.stringify(currentUser));
+                }
+
+                closeAddContact();
+                await loadContactItem(code);
+                showToast('Contact added successfully!');
+                
+            } catch (error) {
+                showToast('Error adding contact');
+                console.error(error);
+            }
+        }
+
+        function searchChats(query) {
+            const chatItems = document.querySelectorAll('.chat-item');
+            const lowerQuery = query.toLowerCase();
+            
+            chatItems.forEach(item => {
+                const name = item.querySelector('.chat-name').textContent.toLowerCase();
+                const preview = item.querySelector('.chat-preview').textContent.toLowerCase();
+                
+                item.style.display = (name.includes(lowerQuery) || preview.includes(lowerQuery)) ? 'flex' : 'none';
+            });
+        }
+
+        // ==========================================
+        // STATUS
+        // ==========================================
+
+        async function loadStatuses() {
+            const container = document.getElementById('statusList');
+            
+            if (!currentUser.contacts || currentUser.contacts.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-icon">📷</div>
+                        <div>No status updates</div>
+                        <div>Add contacts to see their status</div>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = '';
+            
+            // Load my status
+            if (currentUser.status) {
+                document.getElementById('myStatusTime').textContent = formatTime(currentUser.status.timestamp);
+            }
+
+            // Load contacts' statuses
+            for (const contactCode of currentUser.contacts) {
+                try {
+                    let contact;
+                    if (isFirebaseConfigured && database) {
+                        const codeSnapshot = await database.ref('codes/' + contactCode).once('value');
+                        const uid = codeSnapshot.val();
+                        const userSnapshot = await database.ref('users/' + uid).once('value');
+                        contact = userSnapshot.val();
+                    } else {
+                        const users = JSON.parse(localStorage.getItem('telesap_users') || '{}');
+                        contact = users[contactCode];
+                    }
+
+                    if (contact && contact.status) {
+                        const statusItem = document.createElement('div');
+                        statusItem.className = 'status-item';
+                        statusItem.innerHTML = `
+                            <div class="status-avatar">
+                                <span>${getInitials(contact.name)}</span>
+                            </div>
+                            <div class="status-content">
+                                <div class="status-name">${contact.name}</div>
+                                <div class="status-time">${formatTime(contact.status.timestamp)}</div>
+                                <div class="status-text-preview">${escapeHtml(contact.status.text)}</div>
+                            </div>
+                        `;
+                        container.appendChild(statusItem);
+                    }
+                } catch (error) {
+                    console.error('Error loading status:', error);
+                }
+            }
+
+            if (container.children.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-icon">📷</div>
+                        <div>No status updates</div>
+                        <div>Your contacts haven't posted anything yet</div>
+                    </div>
+                `;
+            }
+        }
+
+        function showStatusSection() {
+            document.getElementById('statusSection').classList.add('active');
+            document.getElementById('sidebar').classList.remove('open');
+            loadStatuses();
+        }
+
+        function showStatusModal() {
+            document.getElementById('statusModal').classList.add('active');
+            document.getElementById('statusText').value = '';
+            document.getElementById('statusText').focus();
+        }
+
+        function closeStatusModal() {
+            document.getElementById('statusModal').classList.remove('active');
+        }
+
+        async function postStatus() {
+            const text = document.getElementById('statusText').value.trim();
+            
+            if (!text) {
+                showToast('Please enter some text');
+                return;
+            }
+
+            const statusData = {
+                text: text,
+                timestamp: Date.now()
+            };
+
+            try {
+                if (isFirebaseConfigured && database) {
+                    await database.ref('users/' + currentUser.uid + '/status').set(statusData);
+                } else {
+                    currentUser.status = statusData;
+                    const users = JSON.parse(localStorage.getItem('telesap_users') || '{}');
+                    users[currentUser.code] = currentUser;
+                    localStorage.setItem('telesap_users', JSON.stringify(users));
+                    localStorage.setItem('telesap_currentUser', JSON.stringify(currentUser));
+                }
+
+                closeStatusModal();
+                document.getElementById('myStatusTime').textContent = 'Just now';
+                showToast('Status updated!');
+                
+            } catch (error) {
+                showToast('Failed to update status');
+                console.error(error);
+            }
+        }
+
+        // ==========================================
+        // PROFILE
+        // ==========================================
+
+        function toggleProfile() {
+            document.getElementById('profileModal').classList.add('active');
+        }
+
+        function closeProfile() {
+            document.getElementById('profileModal').classList.remove('active');
+        }
+
+        function copyCode() {
+            const code = document.getElementById('profileCode').textContent;
+            navigator.clipboard.writeText(code).then(() => {
+                showToast('Code copied to clipboard!');
+            }).catch(() => {
+                // Fallback
+                const input = document.createElement('input');
+                input.value = code;
+                document.body.appendChild(input);
+                input.select();
+                document.execCommand('copy');
+                document.body.removeChild(input);
+                showToast('Code copied!');
+            });
+        }
+
+        function switchTab(tab) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            event.target.classList.add('active');
+            
+            if (tab === 'chats') {
+                document.getElementById('chatList').style.display = 'block';
+                document.getElementById('statusSection').classList.remove('active');
+            } else {
+                showStatusSection();
+            }
+        }
+
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('open');
+        }
+
+        function setupContactsListener() {
+            if (!isFirebaseConfigured || !database || !currentUser) return;
+            
+            // Listen for changes to contacts
+            const contactsRef = database.ref('users/' + currentUser.uid + '/contacts');
+            contactsRef.on('value', (snapshot) => {
+                const contacts = snapshot.val();
+                if (contacts) {
+                    currentUser.contacts = contacts;
+                    loadContacts();
+                }
+            });
+            
+            contactsListeners.push(contactsRef);
+        }
+
+        // ==========================================
+        // INITIALIZATION
+        // ==========================================
+
+        function init() {
+            const savedUser = localStorage.getItem('telesap_currentUser');
+            if (savedUser) {
+                currentUser = JSON.parse(savedUser);
+                
+                // Check if Firebase auth matches
+                if (isFirebaseConfigured && auth) {
+                    auth.onAuthStateChanged((user) => {
+                        if (user) {
+                            showMainApp();
+                        } else {
+                            showLogin();
+                        }
+                    });
+                } else {
+                    showMainApp();
+                }
+            } else {
+                showLogin();
+            }
+        }
+
+        // Start the app
+        init();
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            if (window.innerWidth > 768) {
+                document.getElementById('sidebar').classList.remove('open');
+            }
+        });
+    </script>
+</body>
+</html>
